@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>متتبع نقاط المياه في غزة</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; background: #f4f7f9; color: #1a202c; }
+    header { background: #0b5ed7; color: white; padding: 14px; border-radius: 10px; margin-bottom: 12px; text-align: center; }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    .filters { display: flex; gap: 8px; margin-bottom: 12px; }
+    select, input, button { padding: 8px; border-radius: 6px; border: 1px solid #cbd5e0; font-size: 0.9rem; }
+    select { flex: 1; }
+    .card { background: white; padding: 12px; border-radius: 8px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 12px; font-size: 0.8rem; font-weight: bold; }
+    .status-متاح { background: #d1fae5; color: #065f46; }
+    .status-قريباً { background: #fef3c7; color: #92400e; }
+    .status-نفد { background: #fee2e2; color: #991b1b; }
+    .admin-box { background: #e2e8f0; padding: 12px; border-radius: 8px; margin-top: 16px; }
+    .btn-primary { background: #0b5ed7; color: white; border: none; cursor: pointer; width: 100%; margin-top: 8px; }
+    .small { font-size: 0.8rem; color: #4a5568; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>💧 متتبع نقاط المياه في غزة</h1>
+    <div style="font-size:0.85rem; margin-top:4px;">نسخة خفيفة للإنترنت الضعيف</div>
+  </header>
+
+  <div class="filters">
+    <select id="areaFilter" onchange="loadPoints()">
+      <option value="">كل المناطق</option>
+      <option value="مدينة غزة">مدينة غزة</option>
+      <option value="شمال غزة">شمال غزة</option>
+      <option value="المنطقة الوسطى">المنطقة الوسطى</option>
+      <option value="خان يونس">خان يونس</option>
+      <option value="رفح">رفح</option>
+    </select>
+    <select id="statusFilter" onchange="loadPoints()">
+      <option value="">كل الحالات</option>
+      <option value="متاح">متاح</option>
+      <option value="قريباً">قريباً</option>
+      <option value="نفد">نفد</option>
+    </select>
+  </div>
+
+  <div id="pointsList">جاري التحميل...</div>
+
+  <div class="admin-box">
+    <strong>🔒 لوحة المشرف (لإضافة نقطة مياه جديدة)</strong>
+    <div class="small">العمليات الحساسة محمية برمز تحقق</div>
+    <input id="adminToken" type="password" placeholder="رمز المشرف (Token)" style="width:95%; margin-top:6px;">
+    <input id="newName" placeholder="اسم نقطة المياه" style="width:95%; margin-top:6px;">
+    <select id="newArea" style="width:100%; margin-top:6px;">
+      <option value="مدينة غزة">مدينة غزة</option>
+      <option value="شمال غزة">شمال غزة</option>
+      <option value="المنطقة الوسطى">المنطقة الوسطى</option>
+      <option value="خان يونس">خان يونس</option>
+      <option value="رفح">رفح</option>
+    </select>
+    <select id="newStatus" style="width:100%; margin-top:6px;">
+      <option value="متاح">متاح</option>
+      <option value="قريباً">قريباً</option>
+      <option value="نفد">نفد</option>
+    </select>
+    <button class="btn-primary" onclick="addPoint()">إضافة النقطة</button>
+    <div id="adminMsg" class="small"></div>
+  </div>
+
+  <script>
+    async function loadPoints() {
+      const area = document.getElementById('areaFilter').value;
+      const status = document.getElementById('statusFilter').value;
+      const params = new URLSearchParams();
+      if (area) params.append('area', area);
+      if (status) params.append('status', status);
+
+      const res = await fetch('/api/water-points?' + params.toString());
+      const json = await res.json();
+      const container = document.getElementById('pointsList');
+      if (!json.data.length) {
+        container.innerHTML = '<div class="card">لا توجد نقاط مطابقة للبحث.</div>';
+        return;
+      }
+      container.innerHTML = json.data.map(p => `
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>${p.name}</strong>
+            <span class="badge status-${p.status}">${p.status}</span>
+          </div>
+          <div class="small">📍 ${p.area} | 🚛 الصهريج القادم: ${p.nextTruck}</div>
+          <div class="small">💧 ${p.waterType}</div>
+        </div>
+      `).join('');
+    }
+
+    async function addPoint() {
+      const token = document.getElementById('adminToken').value;
+      const name = document.getElementById('newName').value;
+      const area = document.getElementById('newArea').value;
+      const status = document.getElementById('newStatus').value;
+      const msg = document.getElementById('adminMsg');
+
+      const res = await fetch('/api/water-points', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify({ name, area, status })
+      });
+      const json = await res.json();
+      if (res.ok) {
+        msg.style.color = 'green';
+        msg.innerText = '✅ ' + json.message;
+        loadPoints();
+      } else {
+        msg.style.color = 'red';
+        msg.innerText = '❌ ' + (json.error || 'حدث خطأ');
+      }
+    }
+
+    loadPoints();
+  </script>
+</body>
+</html>
